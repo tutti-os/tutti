@@ -41,8 +41,8 @@ test("Agent config log export uses the ui-system native submenu", () => {
     /className="nodrag w-64 \[-webkit-app-region:no-drag\]"/
   );
   assert.match(source, /sideOffset=\{4\}/);
-  assert.equal(source.match(/<DropdownMenuItem/g)?.length, 5);
-  assert.equal(source.match(/onSelect=/g)?.length, 5);
+  assert.equal(source.match(/<DropdownMenuItem/g)?.length, 4);
+  assert.equal(source.match(/onSelect=/g)?.length, 4);
   assert.doesNotMatch(source, /onClick=/);
   assert.doesNotMatch(source, /onPointer(?:Enter|Leave|Down)=/);
   assert.doesNotMatch(source, /exportMenuOpen|owned-layer|GraceClose/);

@@ -1,3 +1,8 @@
+import {
+  redactDeveloperLogsSecrets,
+  redactDeveloperLogsText
+} from "./developerLogsRedaction.ts";
+
 export interface DeveloperLogsAgentSessionAttachment {
   attachmentID: string;
   dataBase64: string;
@@ -29,13 +34,20 @@ export interface ExportedAgentSessionFile {
   workspaceID: string;
 }
 
-const agentSessionExportLimitPerProvider = 10;
+export interface BuildProviderAgentSessionRecordFilesOptions {
+  now?: Date;
+  selectedAgentSessionIDs?: readonly string[];
+}
 
 export function buildProviderAgentSessionRecordFiles(
   records: readonly DeveloperLogsAgentSessionRecord[],
-  now = new Date()
+  options: BuildProviderAgentSessionRecordFilesOptions = {}
 ): ExportedAgentSessionFile[] {
-  return selectRecentAgentSessionsByProvider(records).flatMap((record) => {
+  const now = options.now ?? new Date();
+  return selectExplicitAgentSessions(
+    records,
+    options.selectedAgentSessionIDs ?? []
+  ).flatMap((record) => {
     const exportedAt = now.toISOString();
     const sessionDir = joinZipPath(
       "agent-sessions",
@@ -48,6 +60,9 @@ export function buildProviderAgentSessionRecordFiles(
       if (!extension) return [];
       const fileName = `${safeZipPathSegment(attachment.attachmentID)}${extension}`;
       const content = Buffer.from(attachment.dataBase64, "base64");
+      const safeName = attachment.name
+        ? redactDeveloperLogsText(attachment.name)
+        : undefined;
       return [
         {
           attachmentID: attachment.attachmentID,
@@ -55,7 +70,7 @@ export function buildProviderAgentSessionRecordFiles(
           content,
           fileName: joinZipPath("attachments", fileName),
           mimeType: attachment.mimeType,
-          ...(attachment.name ? { name: attachment.name } : {}),
+          ...(safeName ? { name: safeName } : {}),
           sizeBytes: content.byteLength
         }
       ];
@@ -91,11 +106,12 @@ export function buildProviderAgentSessionRecordFiles(
       agentSessionId: record.agentSessionID,
       provider: record.provider,
       providerSessionId: record.providerSessionID,
-      session: record.session
+      session: redactDeveloperLogsSecrets(record.session)
     });
     const messages = Buffer.from(
-      record.messages.map((message) => JSON.stringify(message)).join("\n") +
-        (record.messages.length > 0 ? "\n" : ""),
+      record.messages
+        .map((message) => JSON.stringify(redactDeveloperLogsSecrets(message)))
+        .join("\n") + (record.messages.length > 0 ? "\n" : ""),
       "utf8"
     );
 
@@ -203,28 +219,29 @@ function jsonBuffer(value: unknown): Buffer {
   return Buffer.from(JSON.stringify(value, null, 2), "utf8");
 }
 
-function selectRecentAgentSessionsByProvider(
-  records: readonly DeveloperLogsAgentSessionRecord[]
+function selectExplicitAgentSessions(
+  records: readonly DeveloperLogsAgentSessionRecord[],
+  selectedAgentSessionIDs: readonly string[]
 ): DeveloperLogsAgentSessionRecord[] {
-  const byProvider = new Map<
-    DeveloperLogsAgentSessionRecord["provider"],
-    DeveloperLogsAgentSessionRecord[]
-  >();
-  for (const record of records) {
-    const providerRecords = byProvider.get(record.provider) ?? [];
-    providerRecords.push(record);
-    byProvider.set(record.provider, providerRecords);
-  }
-
-  return [...byProvider.values()].flatMap((providerRecords) =>
-    providerRecords
-      .sort(
-        (left, right) =>
-          right.updatedAtUnixMS - left.updatedAtUnixMS ||
-          left.agentSessionID.localeCompare(right.agentSessionID)
-      )
-      .slice(0, agentSessionExportLimitPerProvider)
+  const selected = new Set(
+    selectedAgentSessionIDs.map((id) => id.trim()).filter((id) => id.length > 0)
   );
+  if (selected.size === 0) {
+    return [];
+  }
+  const included = new Set<string>();
+  const selectedRecords: DeveloperLogsAgentSessionRecord[] = [];
+  for (const record of records) {
+    if (
+      !selected.has(record.agentSessionID) ||
+      included.has(record.agentSessionID)
+    ) {
+      continue;
+    }
+    included.add(record.agentSessionID);
+    selectedRecords.push(record);
+  }
+  return selectedRecords;
 }
 
 function joinZipPath(...parts: string[]): string {

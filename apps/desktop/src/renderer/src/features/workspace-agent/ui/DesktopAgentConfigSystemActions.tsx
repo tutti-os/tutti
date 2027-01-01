@@ -19,6 +19,10 @@ export function DesktopAgentConfigSystemActions(): React.JSX.Element {
 
   const exportLogs = (input: {
     includeAgentSessions: boolean;
+    problemType:
+      | "basic-diagnostics"
+      | "conversation-issue"
+      | "environment-issue";
     scope: "recent-10-minutes" | "recent-3-days";
   }): void => {
     void settingsService.exportDeveloperLogs(input);
@@ -57,48 +61,36 @@ export function DesktopAgentConfigSystemActions(): React.JSX.Element {
             onSelect={() =>
               exportLogs({
                 includeAgentSessions: false,
-                scope: "recent-10-minutes"
+                problemType: "basic-diagnostics",
+                scope: "recent-3-days"
               })
             }
           >
-            {t("workspace.settings.developer.exportRecentTenMinutesLogsOnly")}
+            {t("workspace.settings.developer.exportLogsBasicDiagnostics")}
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={settingsState.developerLogs.exporting}
             onSelect={() =>
               exportLogs({
                 includeAgentSessions: true,
-                scope: "recent-10-minutes"
+                problemType: "conversation-issue",
+                scope: "recent-3-days"
               })
             }
           >
-            {t(
-              "workspace.settings.developer.exportRecentTenMinutesLogsWithSessions"
-            )}
+            {t("workspace.settings.developer.exportLogsConversationIssue")}
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={settingsState.developerLogs.exporting}
             onSelect={() =>
               exportLogs({
                 includeAgentSessions: false,
+                problemType: "environment-issue",
                 scope: "recent-3-days"
               })
             }
           >
-            {t("workspace.settings.developer.exportRecentThreeDaysLogsOnly")}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={settingsState.developerLogs.exporting}
-            onSelect={() =>
-              exportLogs({
-                includeAgentSessions: true,
-                scope: "recent-3-days"
-              })
-            }
-          >
-            {t(
-              "workspace.settings.developer.exportRecentThreeDaysLogsWithSessions"
-            )}
+            {t("workspace.settings.developer.exportLogsEnvironmentIssue")}
           </DropdownMenuItem>
         </DropdownMenuSubContent>
       </DropdownMenuSub>

@@ -119,3 +119,42 @@ test("developer logs export dialog reveals the exported archive from the open fo
   assert.equal(copiedText, "");
   assert.equal(revealedPath, "/Users/demo/Downloads/tutti-logs.zip");
 });
+
+test("developer logs export forwards problem type and explicit session ids to the service", async () => {
+  const { exportDeveloperLogsToDefaultDownloadsPathAndNotify } =
+    await import("./developerLogsExportDialog.ts");
+  const received: unknown[] = [];
+  const result = await exportDeveloperLogsToDefaultDownloadsPathAndNotify({
+    exportInput: {
+      agentSessionIds: ["session-1"],
+      includeAgentSessions: true,
+      problemType: "conversation-issue",
+      scope: "recent-3-days"
+    },
+    showMessageBox: async () => ({ response: 2 }),
+    showItemInFolder() {},
+    service: {
+      async exportLogs(options) {
+        received.push(options);
+        return {
+          canceled: false,
+          fileCount: 1,
+          filePath: "/Users/demo/Downloads/tutti-logs.zip"
+        };
+      }
+    } as unknown as Parameters<
+      typeof exportDeveloperLogsToDefaultDownloadsPathAndNotify
+    >[0]["service"],
+    writeClipboardText() {}
+  });
+
+  assert.equal(result.fileCount, 1);
+  assert.deepEqual(received, [
+    {
+      agentSessionIds: ["session-1"],
+      includeAgentSessions: true,
+      problemType: "conversation-issue",
+      scope: "recent-3-days"
+    }
+  ]);
+});

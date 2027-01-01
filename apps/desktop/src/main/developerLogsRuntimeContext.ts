@@ -1,6 +1,10 @@
 import { basename } from "node:path";
 import type { DesktopResolvedDefaults } from "./defaults.ts";
 import type { ExportedAgentSessionFile } from "./developerLogsAgentSessions.ts";
+import {
+  redactDeveloperLogsSecrets,
+  redactDeveloperLogsText
+} from "./developerLogsRedaction.ts";
 
 interface DeveloperLogsRuntimeFile {
   archivePath: string;
@@ -44,7 +48,10 @@ export function buildDeveloperLogsRuntimeContext(
       sizeBytes: file.sizeBytes,
       workspaceID: file.workspaceID
     })),
-    overrides: collectRuntimeOverrides(),
+    overrides: redactDeveloperLogsSecrets(collectRuntimeOverrides()) as Record<
+      string,
+      string
+    >,
     runtime: {
       desktopVersion: input.desktopVersion,
       electron: process.versions.electron,
@@ -53,6 +60,8 @@ export function buildDeveloperLogsRuntimeContext(
       platform: process.platform,
       release: process.release.name,
       sessionId: process.env.TUTTI_SESSION_ID
+        ? redactDeveloperLogsText(process.env.TUTTI_SESSION_ID)
+        : process.env.TUTTI_SESSION_ID
     },
     transport: sanitizeDeveloperLogsTransportSnapshot(input.transportSnapshot)
   };

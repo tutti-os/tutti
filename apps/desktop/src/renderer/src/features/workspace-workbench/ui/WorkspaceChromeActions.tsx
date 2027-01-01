@@ -122,6 +122,10 @@ export function WorkspaceHelpMenu({
 
   const exportLogs = (input: {
     includeAgentSessions: boolean;
+    problemType:
+      | "basic-diagnostics"
+      | "conversation-issue"
+      | "environment-issue";
     scope: "recent-10-minutes" | "recent-3-days";
   }) => {
     void settingsService.exportDeveloperLogs(input);
@@ -170,59 +174,44 @@ export function WorkspaceHelpMenu({
         <DropdownMenuSeparator />
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
-            {t("desktop.menu.exportRecentTenMinutesLogs")}
+            {t("desktop.menu.exportServiceLogs")}
           </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="w-52">
+          <DropdownMenuSubContent className="w-64">
             <DropdownMenuItem
               disabled={settingsState.developerLogs.exporting}
               onSelect={() =>
                 exportLogs({
                   includeAgentSessions: false,
-                  scope: "recent-10-minutes"
+                  problemType: "basic-diagnostics",
+                  scope: "recent-3-days"
                 })
               }
             >
-              {t("desktop.menu.logsOnly")}
+              {t("desktop.menu.exportLogsBasicDiagnostics")}
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={settingsState.developerLogs.exporting}
               onSelect={() =>
                 exportLogs({
                   includeAgentSessions: true,
-                  scope: "recent-10-minutes"
+                  problemType: "conversation-issue",
+                  scope: "recent-3-days"
                 })
               }
             >
-              {t("desktop.menu.logsWithAgentSessions")}
+              {t("desktop.menu.exportLogsConversationIssue")}
             </DropdownMenuItem>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            {t("desktop.menu.exportRecentThreeDaysLogs")}
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="w-52">
             <DropdownMenuItem
               disabled={settingsState.developerLogs.exporting}
               onSelect={() =>
                 exportLogs({
                   includeAgentSessions: false,
+                  problemType: "environment-issue",
                   scope: "recent-3-days"
                 })
               }
             >
-              {t("desktop.menu.logsOnly")}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={settingsState.developerLogs.exporting}
-              onSelect={() =>
-                exportLogs({
-                  includeAgentSessions: true,
-                  scope: "recent-3-days"
-                })
-              }
-            >
-              {t("desktop.menu.logsWithAgentSessions")}
+              {t("desktop.menu.exportLogsEnvironmentIssue")}
             </DropdownMenuItem>
           </DropdownMenuSubContent>
         </DropdownMenuSub>

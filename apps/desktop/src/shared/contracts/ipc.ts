@@ -919,8 +919,19 @@ export const desktopDeveloperLogsExportScopes = [
 export type DesktopDeveloperLogsExportScope =
   (typeof desktopDeveloperLogsExportScopes)[number];
 
+export const desktopDeveloperLogsExportProblemTypes = [
+  "basic-diagnostics",
+  "conversation-issue",
+  "environment-issue"
+] as const;
+
+export type DesktopDeveloperLogsExportProblemType =
+  (typeof desktopDeveloperLogsExportProblemTypes)[number];
+
 export interface ExportDeveloperLogsInput {
+  agentSessionIds?: string[];
   includeAgentSessions: boolean;
+  problemType?: DesktopDeveloperLogsExportProblemType;
   scope: DesktopDeveloperLogsExportScope;
 }
 
