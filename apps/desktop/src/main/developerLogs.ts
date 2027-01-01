@@ -166,13 +166,15 @@ export class DeveloperLogsService {
         ]
       : [];
     const problemType = options.problemType ?? null;
+    const includeExtendedLogs = problemType !== "basic-diagnostics";
     const scope = options.scope ?? "recent-3-days";
     const timeWindow = resolveDeveloperLogsTimeWindow(scope, exportedAt);
     const windowStart = new Date(timeWindow.startTimeUnixMs);
     const artifacts = await discoverDeveloperDiagnosticsArtifacts(
       this.deps,
       includeAgentSessions && agentSessionIds.length > 0,
-      agentSessionIds
+      agentSessionIds,
+      includeExtendedLogs
     );
     const discoveredFileArtifacts = artifacts.filter(
       (
@@ -428,19 +430,20 @@ interface DiscoveredLogFile extends ManagedLogFile {
 async function discoverDeveloperDiagnosticsArtifacts(
   deps: DeveloperLogsDependencies,
   includeAgentSessions = false,
-  agentSessionIds: readonly string[] = []
+  agentSessionIds: readonly string[] = [],
+  includeExtendedLogs = true
 ): Promise<DeveloperDiagnosticsArtifact[]> {
   const activeManagedLogPaths = new Set([
     deps.defaults.state.tuttidLogPath,
     deps.defaults.state.desktopLogPath
   ]);
   const managedFiles = await listManagedLogFiles(deps.defaults.state.logsDir);
-  const appLogFiles = await listWorkspaceAppLogFiles(
-    deps.defaults.state.rootDir
-  );
-  const appFactoryLogFiles = await listAppFactoryLogFiles(
-    deps.defaults.state.rootDir
-  );
+  const appLogFiles = includeExtendedLogs
+    ? await listWorkspaceAppLogFiles(deps.defaults.state.rootDir)
+    : [];
+  const appFactoryLogFiles = includeExtendedLogs
+    ? await listAppFactoryLogFiles(deps.defaults.state.rootDir)
+    : [];
   const agentSessions =
     includeAgentSessions && agentSessionIds.length > 0
       ? await deps.agentSessionsProvider?.(agentSessionIds).catch(() => [])

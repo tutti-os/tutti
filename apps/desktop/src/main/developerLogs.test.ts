@@ -1158,6 +1158,93 @@ test("developer logs service redacts credentials from logs, runtime context, and
   }
 });
 
+test("developer logs problem types control extended workspace and factory logs", async () => {
+  const root = join(tmpdir(), `tutti-developer-problem-types-${Date.now()}`);
+  const logsDir = join(root, "logs");
+  const downloadsDir = join(root, "downloads");
+  const appScope = workspaceAppScopeSegment("workspace-1", "app.alpha");
+  const appLogsDir = join(
+    root,
+    "apps",
+    "installations",
+    "app.alpha",
+    appScope,
+    "logs"
+  );
+  const factoryLogsDir = join(root, "apps", "factory", "jobs", "job-1", "logs");
+  await mkdir(logsDir, { recursive: true });
+  await mkdir(downloadsDir, { recursive: true });
+  await mkdir(appLogsDir, { recursive: true });
+  await mkdir(factoryLogsDir, { recursive: true });
+  await writeFile(join(logsDir, "tuttid.log"), "daemon-problem-type");
+  await writeFile(join(appLogsDir, "runtime.log"), "app-runtime");
+  await writeFile(join(factoryLogsDir, "factory.log"), "factory-runtime");
+
+  const service = createDeveloperLogsService({
+    defaults: {
+      state: {
+        desktopLogPath: join(logsDir, "tutti-desktop.log"),
+        logsDir,
+        tuttidDBPath: "",
+        tuttidListenerInfoPath: "",
+        tuttidLogPath: join(logsDir, "tuttid.log"),
+        tuttidPIDPath: "",
+        rootDir: root,
+        runDir: ""
+      }
+    },
+    desktopVersion: "1.2.3",
+    getDownloadsPath: () => downloadsDir,
+    now: () => new Date(Date.now() + 60_000)
+  });
+
+  const basic = await service.exportLogs({
+    includeAgentSessions: false,
+    problemType: "basic-diagnostics",
+    scope: "recent-3-days"
+  });
+  assert.ok(basic.filePath);
+  const basicEntries = readZipEntries(await readFile(basic.filePath));
+  assert.equal(basicEntries.has("logs/tuttid.log"), true);
+  assert.equal(
+    [...basicEntries.keys()].some((name) => name.startsWith("app-logs/")),
+    false
+  );
+  assert.equal(
+    [...basicEntries.keys()].some((name) =>
+      name.startsWith("app-factory-logs/")
+    ),
+    false
+  );
+  const basicSummary = JSON.parse(
+    basicEntries.get("export-summary.json")?.toString("utf8") ?? "{}"
+  ) as Record<string, unknown>;
+  assert.equal(basicSummary.problemType, "basic-diagnostics");
+
+  const environment = await service.exportLogs({
+    includeAgentSessions: false,
+    problemType: "environment-issue",
+    scope: "recent-3-days"
+  });
+  assert.ok(environment.filePath);
+  const environmentEntries = readZipEntries(
+    await readFile(environment.filePath)
+  );
+  assert.equal(environmentEntries.has("logs/tuttid.log"), true);
+  assert.equal(
+    environmentEntries.has(`app-logs/app.alpha/${appScope}/runtime.log`),
+    true
+  );
+  assert.equal(
+    environmentEntries.has("app-factory-logs/job-1/factory.log"),
+    true
+  );
+  const environmentSummary = JSON.parse(
+    environmentEntries.get("export-summary.json")?.toString("utf8") ?? "{}"
+  ) as Record<string, unknown>;
+  assert.equal(environmentSummary.problemType, "environment-issue");
+});
+
 function readZipEntries(archive: Buffer): Map<string, Buffer> {
   const endOfCentralDirectorySignature = 0x06054b50;
   const centralDirectoryEntrySignature = 0x02014b50;

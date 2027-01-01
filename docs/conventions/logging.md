@@ -72,14 +72,16 @@ This is intentionally lightweight:
 Desktop diagnostic exports are organized by problem type instead of a raw
 time-range plus Session-record toggle:
 
-- `basic-diagnostics` (recommended default): logs from the last 3 days,
-  runtime context, and non-Session diagnostic snapshots. No Agent Session
+- `basic-diagnostics` (recommended default): managed daemon/desktop logs from
+  the last 3 days, runtime context, and non-Session diagnostic snapshots.
+  Workspace app logs and app-factory logs are excluded. No Agent Session
   records are queried or included.
-- `environment-issue`: the same log bundle for environment/crash triage. No
-  Agent Session records are queried or included.
-- `conversation-issue`: logs plus exactly the Agent Session records the user
-  explicitly selects in the export picker. Automatic "latest N sessions per
-  provider" inclusion is not supported.
+- `environment-issue`: the basic bundle plus workspace app logs and app-factory
+  logs for environment/crash triage. No Agent Session records are queried or
+  included.
+- `conversation-issue`: the environment-issue log bundle plus exactly the Agent
+  Session records the user explicitly selects in the export picker. Automatic
+  "latest N sessions per provider" inclusion is not supported.
 
 Conversation content is included only when the user chooses
 `conversation-issue` and checks conversations in the picker; cancelling the
