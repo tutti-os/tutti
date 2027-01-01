@@ -69,19 +69,31 @@ This is intentionally lightweight:
 
 ## Desktop Diagnostic Exports
 
-Desktop diagnostic exports use an explicit time range and an explicit Session
-record choice. The supported combinations are:
+Desktop diagnostic exports are organized by problem type instead of a raw
+time-range plus Session-record toggle:
 
-- the last 10 minutes of logs
-- the last 10 minutes of logs plus Agent Session records
-- the last 3 days of logs
-- the last 3 days of logs plus Agent Session records
+- `basic-diagnostics` (recommended default): logs from the last 3 days,
+  runtime context, and non-Session diagnostic snapshots. No Agent Session
+  records are queried or included.
+- `environment-issue`: the same log bundle for environment/crash triage. No
+  Agent Session records are queried or included.
+- `conversation-issue`: logs plus exactly the Agent Session records the user
+  explicitly selects in the export picker. Automatic "latest N sessions per
+  provider" inclusion is not supported.
 
-The selected time range applies to structured log timestamps, file modification
-time when a source has no parseable timestamps, and Agent Session update time.
-Choosing logs only must not query or write Agent Session records. Runtime context,
-the export summary, and other non-Session diagnostic snapshots remain part of the
-log bundle so exported evidence stays interpretable.
+Conversation content is included only when the user chooses
+`conversation-issue` and checks conversations in the picker; cancelling the
+picker exports nothing. `export-summary.json` records the requested
+`problemType`, whether Agent Sessions were included, and
+`redaction: "secrets-v1"`.
+
+The export pipeline redacts credentials before writing any archive entry:
+API keys and tokens (`sk-`/`sk-ant-`, GitHub, Slack, AWS, Google, JWT,
+`Bearer`), credential assignments (`KEY=value`, `api_key=...`), URL query
+secrets, and sensitive JSON keys are replaced with
+`[REDACTED:<kind>:<sha256-8>]` across logs, `runtime-context.json`,
+`app-center-snapshot.json`, and Agent Session `session.json` /
+`messages.jsonl` (including tool output).
 
 Runtime-context transport diagnostics are allowlisted. Exports may include the
 bound/requested address and listener/PID paths, but must never serialize the
