@@ -1,4 +1,5 @@
 import type {
+  DesktopDeveloperLogsExportProblemType,
   DesktopDeveloperLogsExportScope,
   ExportDeveloperLogsInput
 } from "../shared/contracts/ipc.ts";
@@ -9,6 +10,40 @@ const developerLogsWindowMs: Record<DesktopDeveloperLogsExportScope, number> = {
   "recent-3-days": 3 * 24 * 60 * 60 * 1_000
 };
 
+const developerLogsProblemTypes =
+  new Set<DesktopDeveloperLogsExportProblemType>([
+    "basic-diagnostics",
+    "conversation-issue",
+    "environment-issue"
+  ]);
+
+export function normalizeDeveloperLogsExportProblemType(
+  value: unknown
+): DesktopDeveloperLogsExportProblemType {
+  if (
+    typeof value === "string" &&
+    developerLogsProblemTypes.has(
+      value as DesktopDeveloperLogsExportProblemType
+    )
+  ) {
+    return value as DesktopDeveloperLogsExportProblemType;
+  }
+  return "basic-diagnostics";
+}
+
+export function normalizeDeveloperLogsAgentSessionIds(
+  value: unknown
+): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const ids = value
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+  return [...new Set(ids)];
+}
+
 export function normalizeDeveloperLogsExportInput(
   input: unknown
 ): ExportDeveloperLogsInput {
@@ -16,8 +51,15 @@ export function normalizeDeveloperLogsExportInput(
     typeof input === "object" && input !== null
       ? (input as Record<string, unknown>)
       : {};
+  const problemType = normalizeDeveloperLogsExportProblemType(
+    candidate.problemType
+  );
   return {
-    includeAgentSessions: candidate.includeAgentSessions !== false,
+    agentSessionIds: normalizeDeveloperLogsAgentSessionIds(
+      candidate.agentSessionIds
+    ),
+    includeAgentSessions: problemType === "conversation-issue",
+    problemType,
     scope:
       candidate.scope === "recent-10-minutes"
         ? "recent-10-minutes"

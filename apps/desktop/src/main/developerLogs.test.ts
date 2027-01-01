@@ -357,7 +357,9 @@ test("developer logs service exports three days of logs with matching session re
   });
 
   const result = await service.exportLogs({
+    agentSessionIds: ["recent-session"],
     includeAgentSessions: true,
+    problemType: "conversation-issue",
     scope: "recent-3-days"
   });
 
@@ -385,6 +387,8 @@ test("developer logs service exports three days of logs with matching session re
   ) as Record<string, unknown>;
   assert.equal(exportSummary.scope, "recent-3-days");
   assert.equal(exportSummary.includeAgentSessions, true);
+  assert.equal(exportSummary.problemType, "conversation-issue");
+  assert.equal(exportSummary.redaction, "secrets-v1");
   assert.equal(exportSummary.windowStart, "2026-07-17T12:00:00.000Z");
 });
 
@@ -514,7 +518,12 @@ test("developer logs service exports provider session records from tuttid snapsh
     now: () => new Date(30)
   });
 
-  const result = await service.exportLogs();
+  const result = await service.exportLogs({
+    agentSessionIds: ["agent-codex", "agent-claude", "agent-tutti"],
+    includeAgentSessions: true,
+    problemType: "conversation-issue",
+    scope: "recent-3-days"
+  });
 
   assert.equal(result.fileCount, 10);
   assert.ok(result.filePath);
@@ -644,7 +653,7 @@ test("developer logs attachment loading deduplicates image references and record
   });
 });
 
-test("developer logs service exports at most ten provider session records per provider", async () => {
+test("developer logs service exports only explicitly selected provider session records", async () => {
   const root = join(tmpdir(), `tutti-developer-agent-limit-${Date.now()}`);
   await mkdir(root, { recursive: true });
   const logsDir = join(root, "logs");
@@ -685,8 +694,12 @@ test("developer logs service exports at most ten provider session records per pr
     });
   }
 
+  let requestedSessionIds: readonly string[] = [];
   const service = createDeveloperLogsService({
-    agentSessionsProvider: async () => sessions,
+    agentSessionsProvider: async (agentSessionIds) => {
+      requestedSessionIds = agentSessionIds;
+      return sessions;
+    },
     defaults: {
       state: {
         desktopLogPath: join(logsDir, "tutti-desktop.log"),
@@ -704,9 +717,19 @@ test("developer logs service exports at most ten provider session records per pr
     now: () => new Date(10)
   });
 
-  const result = await service.exportLogs();
+  const result = await service.exportLogs({
+    agentSessionIds: ["agent-1", "agent-10", "agent-missing"],
+    includeAgentSessions: true,
+    problemType: "conversation-issue",
+    scope: "recent-3-days"
+  });
 
-  assert.equal(result.fileCount, 30);
+  assert.deepEqual(requestedSessionIds, [
+    "agent-1",
+    "agent-10",
+    "agent-missing"
+  ]);
+  assert.equal(result.fileCount, 6);
   assert.ok(result.filePath);
   const zipText = (await readFile(result.filePath)).toString("utf8");
   assert.equal(
@@ -720,6 +743,10 @@ test("developer logs service exports at most ten provider session records per pr
   assert.equal(
     zipText.includes("agent-sessions/codex/workspace-1/agent-10/manifest.json"),
     true
+  );
+  assert.equal(
+    zipText.includes("agent-sessions/codex/workspace-1/agent-2/manifest.json"),
+    false
   );
 });
 
@@ -945,6 +972,192 @@ test("developer logs service exports app center snapshot", async () => {
   assert.equal(zipText.includes("app-center-snapshot.json"), true);
 });
 
+test("developer logs service keeps the default export free of agent sessions", async () => {
+  const root = join(tmpdir(), `tutti-developer-safe-default-${Date.now()}`);
+  const logsDir = join(root, "logs");
+  const downloadsDir = join(root, "downloads");
+  await mkdir(logsDir, { recursive: true });
+  await mkdir(downloadsDir, { recursive: true });
+  await writeFile(join(logsDir, "tuttid.log"), "daemon-safe-default");
+
+  let sessionsRequested = false;
+  const service = createDeveloperLogsService({
+    agentSessionsProvider: async () => {
+      sessionsRequested = true;
+      return [
+        {
+          agentSessionID: "agent-default",
+          hasMoreMessages: false,
+          latestMessageVersion: 1,
+          messages: [
+            {
+              id: 1,
+              kind: "text",
+              messageId: "message-default",
+              role: "assistant",
+              version: 1
+            }
+          ],
+          provider: "codex",
+          providerSessionID: "provider-default",
+          session: { id: "agent-default" },
+          updatedAtUnixMS: Date.now(),
+          workspaceID: "workspace-1"
+        }
+      ];
+    },
+    defaults: {
+      state: {
+        desktopLogPath: join(logsDir, "tutti-desktop.log"),
+        logsDir,
+        tuttidDBPath: "",
+        tuttidListenerInfoPath: "",
+        tuttidLogPath: join(logsDir, "tuttid.log"),
+        tuttidPIDPath: "",
+        rootDir: root,
+        runDir: ""
+      }
+    },
+    desktopVersion: "1.2.3",
+    getDownloadsPath: () => downloadsDir,
+    now: () => new Date(Date.now() + 60_000)
+  });
+
+  const result = await service.exportLogs();
+
+  assert.equal(sessionsRequested, false);
+  assert.ok(result.filePath);
+  const entries = readZipEntries(await readFile(result.filePath));
+  assert.equal(
+    [...entries.keys()].some((name) => name.startsWith("agent-sessions/")),
+    false
+  );
+  const summary = JSON.parse(
+    entries.get("export-summary.json")?.toString("utf8") ?? "{}"
+  ) as Record<string, unknown>;
+  assert.equal(summary.includeAgentSessions, false);
+  assert.equal(summary.agentSessionFileCount, 0);
+  assert.equal(summary.redaction, "secrets-v1");
+});
+
+test("developer logs service redacts credentials from logs, runtime context, and session output", async () => {
+  const root = join(tmpdir(), `tutti-developer-redact-${Date.now()}`);
+  const logsDir = join(root, "logs");
+  const downloadsDir = join(root, "downloads");
+  await mkdir(logsDir, { recursive: true });
+  await mkdir(downloadsDir, { recursive: true });
+  const apiKey = "sk-ant-api03-A1b2C3d4E5f6G7h8I9j0K1l2";
+  const githubToken = "ghp_0123456789abcdefghijABCDEFGHIJ012345";
+  const bearerToken = "bearer-token-value-1234567890";
+  await writeFile(
+    join(logsDir, "tuttid.log"),
+    [
+      `time=${new Date().toISOString()} level=info msg=start`,
+      `time=${new Date().toISOString()} level=debug msg="upstream" ANTHROPIC_AUTH_TOKEN=${apiKey}`,
+      `time=${new Date().toISOString()} level=debug msg="gh ${githubToken}"`,
+      `time=${new Date().toISOString()} level=debug API_KEY=plain-key-123456`,
+      `time=${new Date().toISOString()} level=debug msg="https://relay.example/v1?token=query-secret-123"`
+    ].join("\n") + "\n"
+  );
+  const previousSessionId = process.env.TUTTI_SESSION_ID;
+  process.env.TUTTI_SESSION_ID = `session-${apiKey}`;
+  try {
+    const service = createDeveloperLogsService({
+      agentSessionsProvider: async () => [
+        {
+          agentSessionID: "agent-secret",
+          hasMoreMessages: false,
+          latestMessageVersion: 2,
+          messages: [
+            {
+              id: 1,
+              kind: "tool_result",
+              messageId: "tool-1",
+              payload: {
+                apiKey: "plain-secret-value",
+                content: `ANTHROPIC_API_KEY=${apiKey}`,
+                output: `Authorization: Bearer ${bearerToken}`
+              },
+              role: "user",
+              version: 2
+            }
+          ],
+          provider: "codex",
+          providerSessionID: "provider-secret",
+          session: {
+            apiKey: "session-secret-value",
+            id: "agent-secret"
+          },
+          updatedAtUnixMS: Date.now(),
+          workspaceID: "workspace-1"
+        }
+      ],
+      defaults: {
+        state: {
+          desktopLogPath: join(logsDir, "tutti-desktop.log"),
+          logsDir,
+          tuttidDBPath: "",
+          tuttidListenerInfoPath: "",
+          tuttidLogPath: join(logsDir, "tuttid.log"),
+          tuttidPIDPath: "",
+          rootDir: root,
+          runDir: ""
+        }
+      },
+      desktopVersion: "1.2.3",
+      getDownloadsPath: () => downloadsDir,
+      now: () => new Date(Date.now() + 60_000)
+    });
+
+    const result = await service.exportLogs({
+      agentSessionIds: ["agent-secret"],
+      includeAgentSessions: true,
+      problemType: "conversation-issue",
+      scope: "recent-3-days"
+    });
+
+    assert.ok(result.filePath);
+    const entries = readZipEntries(await readFile(result.filePath));
+    const daemonLog = entries.get("logs/tuttid.log")?.toString("utf8") ?? "";
+    assert.equal(daemonLog.includes(apiKey), false);
+    assert.equal(daemonLog.includes(githubToken), false);
+    assert.equal(daemonLog.includes("plain-key-123456"), false);
+    assert.equal(daemonLog.includes("query-secret-123"), false);
+    assert.match(daemonLog, /\[REDACTED:api-key:[0-9a-f]{8}\]/);
+    assert.match(daemonLog, /\[REDACTED:token:[0-9a-f]{8}\]/);
+    assert.match(daemonLog, /\[REDACTED:secret:[0-9a-f]{8}\]/);
+    assert.match(daemonLog, /\[REDACTED:(?:url-param|secret):[0-9a-f]{8}\]/);
+
+    const runtimeContext =
+      entries.get("runtime-context.json")?.toString("utf8") ?? "";
+    assert.equal(runtimeContext.includes(apiKey), false);
+    assert.match(runtimeContext, /\[REDACTED:api-key:[0-9a-f]{8}\]/);
+
+    const messages =
+      entries
+        .get("agent-sessions/codex/workspace-1/agent-secret/messages.jsonl")
+        ?.toString("utf8") ?? "";
+    assert.equal(messages.includes("plain-secret-value"), false);
+    assert.equal(messages.includes(apiKey), false);
+    assert.equal(messages.includes(bearerToken), false);
+    assert.match(messages, /\[REDACTED:secret:[0-9a-f]{8}\]/);
+    assert.match(messages, /\[REDACTED:bearer:[0-9a-f]{8}\]/);
+
+    const sessionFile =
+      entries
+        .get("agent-sessions/codex/workspace-1/agent-secret/session.json")
+        ?.toString("utf8") ?? "";
+    assert.equal(sessionFile.includes("session-secret-value"), false);
+    assert.match(sessionFile, /\[REDACTED:secret:[0-9a-f]{8}\]/);
+  } finally {
+    if (previousSessionId === undefined) {
+      delete process.env.TUTTI_SESSION_ID;
+    } else {
+      process.env.TUTTI_SESSION_ID = previousSessionId;
+    }
+  }
+});
+
 function readZipEntries(archive: Buffer): Map<string, Buffer> {
   const endOfCentralDirectorySignature = 0x06054b50;
   const centralDirectoryEntrySignature = 0x02014b50;
@@ -1126,7 +1339,12 @@ test("developer logs service does not clear generated diagnostics", async () => 
   });
 
   const clearResult = await service.clearLogs();
-  const exportResult = await service.exportLogs();
+  const exportResult = await service.exportLogs({
+    agentSessionIds: ["agent-codex"],
+    includeAgentSessions: true,
+    problemType: "conversation-issue",
+    scope: "recent-3-days"
+  });
 
   assert.equal(clearResult.clearedFiles, 3);
   assert.equal(await readFile(daemonPath, "utf8"), "");

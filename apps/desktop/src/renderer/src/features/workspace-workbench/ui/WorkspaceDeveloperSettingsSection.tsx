@@ -652,49 +652,34 @@ export function WorkspaceDeveloperSettingsSection() {
                 onSelect={() =>
                   onExportLogs({
                     includeAgentSessions: false,
-                    scope: "recent-10-minutes"
+                    problemType: "basic-diagnostics",
+                    scope: "recent-3-days"
                   })
                 }
               >
-                {t(
-                  "workspace.settings.developer.exportRecentTenMinutesLogsOnly"
-                )}
+                {t("workspace.settings.developer.exportLogsBasicDiagnostics")}
               </DropdownMenuItem>
               <DropdownMenuItem
                 onSelect={() =>
                   onExportLogs({
                     includeAgentSessions: true,
-                    scope: "recent-10-minutes"
+                    problemType: "conversation-issue",
+                    scope: "recent-3-days"
                   })
                 }
               >
-                {t(
-                  "workspace.settings.developer.exportRecentTenMinutesLogsWithSessions"
-                )}
+                {t("workspace.settings.developer.exportLogsConversationIssue")}
               </DropdownMenuItem>
               <DropdownMenuItem
                 onSelect={() =>
                   onExportLogs({
                     includeAgentSessions: false,
+                    problemType: "environment-issue",
                     scope: "recent-3-days"
                   })
                 }
               >
-                {t(
-                  "workspace.settings.developer.exportRecentThreeDaysLogsOnly"
-                )}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onSelect={() =>
-                  onExportLogs({
-                    includeAgentSessions: true,
-                    scope: "recent-3-days"
-                  })
-                }
-              >
-                {t(
-                  "workspace.settings.developer.exportRecentThreeDaysLogsWithSessions"
-                )}
+                {t("workspace.settings.developer.exportLogsEnvironmentIssue")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

@@ -146,7 +146,9 @@ export async function exportDeveloperLogsToDefaultDownloadsPathAndNotify(
   deps: DeveloperLogsExportNotifyDependencies
 ): Promise<ExportDeveloperLogsResult> {
   const result = await deps.service.exportLogs({
+    agentSessionIds: deps.exportInput.agentSessionIds,
     includeAgentSessions: deps.exportInput.includeAgentSessions,
+    problemType: deps.exportInput.problemType,
     scope: deps.exportInput.scope
   });
 

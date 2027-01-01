@@ -310,72 +310,51 @@ export function createApplicationMenuTemplate({
         {
           label: translator.t("desktop.menu.exportServiceLogs"),
           submenu: [
-            {
-              label: translator.t("desktop.menu.exportRecentTenMinutesLogs"),
-              submenu: [
-                createDeveloperLogsExportMenuItem(
-                  {
-                    allowDeveloperTools,
-                    exportDeveloperLogs,
-                    getLocale,
-                    logger,
-                    platform
-                  },
-                  translator.t("desktop.menu.logsOnly"),
-                  {
-                    includeAgentSessions: false,
-                    scope: "recent-10-minutes"
-                  }
-                ),
-                createDeveloperLogsExportMenuItem(
-                  {
-                    allowDeveloperTools,
-                    exportDeveloperLogs,
-                    getLocale,
-                    logger,
-                    platform
-                  },
-                  translator.t("desktop.menu.logsWithAgentSessions"),
-                  {
-                    includeAgentSessions: true,
-                    scope: "recent-10-minutes"
-                  }
-                )
-              ]
-            },
-            {
-              label: translator.t("desktop.menu.exportRecentThreeDaysLogs"),
-              submenu: [
-                createDeveloperLogsExportMenuItem(
-                  {
-                    allowDeveloperTools,
-                    exportDeveloperLogs,
-                    getLocale,
-                    logger,
-                    platform
-                  },
-                  translator.t("desktop.menu.logsOnly"),
-                  {
-                    includeAgentSessions: false,
-                    scope: "recent-3-days"
-                  }
-                ),
-                createDeveloperLogsExportMenuItem(
-                  {
-                    allowDeveloperTools,
-                    exportDeveloperLogs,
-                    getLocale,
-                    logger,
-                    platform
-                  },
-                  translator.t("desktop.menu.logsWithAgentSessions"),
-                  {
-                    includeAgentSessions: true,
-                    scope: "recent-3-days"
-                  }
-                )
-              ]
-            }
+            createDeveloperLogsExportMenuItem(
+              {
+                allowDeveloperTools,
+                exportDeveloperLogs,
+                getLocale,
+                logger,
+                platform
+              },
+              translator.t("desktop.menu.exportLogsBasicDiagnostics"),
+              {
+                includeAgentSessions: false,
+                problemType: "basic-diagnostics",
+                scope: "recent-3-days"
+              }
+            ),
+            createDeveloperLogsExportMenuItem(
+              {
+                allowDeveloperTools,
+                exportDeveloperLogs,
+                getLocale,
+                logger,
+                platform
+              },
+              translator.t("desktop.menu.exportLogsConversationIssue"),
+              {
+                includeAgentSessions: true,
+                problemType: "conversation-issue",
+                scope: "recent-3-days"
+              }
+            ),
+            createDeveloperLogsExportMenuItem(
+              {
+                allowDeveloperTools,
+                exportDeveloperLogs,
+                getLocale,
+                logger,
+                platform
+              },
+              translator.t("desktop.menu.exportLogsEnvironmentIssue"),
+              {
+                includeAgentSessions: false,
+                problemType: "environment-issue",
+                scope: "recent-3-days"
+              }
+            )
           ]
         },
         {

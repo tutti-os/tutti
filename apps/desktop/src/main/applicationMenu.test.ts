@@ -21,31 +21,16 @@ test("application menu exposes developer log export from Help", async () => {
   );
   assert.ok(exportItem);
   assert.ok(Array.isArray(exportItem.submenu));
-  const recentTenMinutesItem = exportItem.submenu.find(
-    (item) => item.label === "Last 10 Minutes"
-  );
-  const recentThreeDaysItem = exportItem.submenu.find(
-    (item) => item.label === "Last 3 Days"
-  );
-  assert.ok(recentTenMinutesItem);
-  assert.ok(Array.isArray(recentTenMinutesItem.submenu));
-  assert.ok(recentThreeDaysItem);
-  assert.ok(Array.isArray(recentThreeDaysItem.submenu));
 
-  const exportActions = [
-    ...recentTenMinutesItem.submenu,
-    ...recentThreeDaysItem.submenu
-  ];
   assert.deepEqual(
-    exportActions.map((item) => item.label),
+    exportItem.submenu.map((item) => item.label),
     [
-      "Logs Only",
-      "Logs + Session Records",
-      "Logs Only",
-      "Logs + Session Records"
+      "Basic Diagnostics (Recommended)",
+      "Conversation Issue...",
+      "Environment Issue"
     ]
   );
-  for (const action of exportActions) {
+  for (const action of exportItem.submenu) {
     action.click?.(
       {} as Parameters<NonNullable<typeof action.click>>[0],
       undefined as Parameters<NonNullable<typeof action.click>>[1],
@@ -54,10 +39,21 @@ test("application menu exposes developer log export from Help", async () => {
   }
 
   assert.deepEqual(exportedInputs, [
-    { includeAgentSessions: false, scope: "recent-10-minutes" },
-    { includeAgentSessions: true, scope: "recent-10-minutes" },
-    { includeAgentSessions: false, scope: "recent-3-days" },
-    { includeAgentSessions: true, scope: "recent-3-days" }
+    {
+      includeAgentSessions: false,
+      problemType: "basic-diagnostics",
+      scope: "recent-3-days"
+    },
+    {
+      includeAgentSessions: true,
+      problemType: "conversation-issue",
+      scope: "recent-3-days"
+    },
+    {
+      includeAgentSessions: false,
+      problemType: "environment-issue",
+      scope: "recent-3-days"
+    }
   ]);
 });
 

@@ -6,6 +6,7 @@ import type {
   ClearDeveloperLogsResult,
   DesktopDeveloperLogFileSummary,
   DesktopDeveloperLogKind,
+  DesktopDeveloperLogsExportProblemType,
   DesktopDeveloperLogsExportScope,
   DesktopDeveloperLogsState,
   ExportDeveloperLogsResult
@@ -23,12 +24,19 @@ import {
   createDefaultDeveloperLogsExportFileName,
   resolveDeveloperLogsTimeWindow
 } from "./developerLogsExportOptions.ts";
+import {
+  developerLogsRedactionVersion,
+  redactDeveloperLogsBuffer,
+  redactDeveloperLogsSecrets
+} from "./developerLogsRedaction.ts";
 import { buildDeveloperLogsRuntimeContext } from "./developerLogsRuntimeContext.ts";
 import yazl from "yazl";
 
 export interface DeveloperLogsDependencies {
   appCenterSnapshotProvider?: () => Promise<DeveloperLogsAppCenterSnapshot | null>;
-  agentSessionsProvider?: () => Promise<DeveloperLogsAgentSessionRecord[]>;
+  agentSessionsProvider?: (
+    agentSessionIds: readonly string[]
+  ) => Promise<DeveloperLogsAgentSessionRecord[]>;
   defaults: Pick<DesktopResolvedDefaults, "state">;
   desktopVersion: string;
   flushLogs?: () => Promise<void> | void;
@@ -41,7 +49,9 @@ export interface DeveloperLogsDependencies {
 }
 
 export interface DeveloperLogsExportOptions {
+  agentSessionIds?: string[];
   includeAgentSessions?: boolean;
+  problemType?: DesktopDeveloperLogsExportProblemType;
   savePath?: string;
   scope?: DesktopDeveloperLogsExportScope;
 }
@@ -147,13 +157,22 @@ export class DeveloperLogsService {
   ): Promise<ExportDeveloperLogsResult> {
     await this.deps.flushLogs?.();
     const exportedAt = this.deps.now?.() ?? new Date();
-    const includeAgentSessions = options.includeAgentSessions ?? true;
+    const includeAgentSessions = options.includeAgentSessions ?? false;
+    const agentSessionIds = includeAgentSessions
+      ? [
+          ...new Set(
+            (options.agentSessionIds ?? []).filter((id) => id.length > 0)
+          )
+        ]
+      : [];
+    const problemType = options.problemType ?? null;
     const scope = options.scope ?? "recent-3-days";
     const timeWindow = resolveDeveloperLogsTimeWindow(scope, exportedAt);
     const windowStart = new Date(timeWindow.startTimeUnixMs);
     const artifacts = await discoverDeveloperDiagnosticsArtifacts(
       this.deps,
-      includeAgentSessions
+      includeAgentSessions && agentSessionIds.length > 0,
+      agentSessionIds
     );
     const discoveredFileArtifacts = artifacts.filter(
       (
@@ -161,10 +180,14 @@ export class DeveloperLogsService {
       ): artifact is Extract<DeveloperDiagnosticsArtifact, { kind: "file" }> =>
         artifact.kind === "file"
     );
-    const fileArtifacts = await prepareDeveloperLogFilesForExport(
+    const preparedFileArtifacts = await prepareDeveloperLogFilesForExport(
       discoveredFileArtifacts,
       timeWindow
     );
+    const fileArtifacts = preparedFileArtifacts.map((artifact) => ({
+      ...artifact,
+      content: redactDeveloperLogsBuffer(artifact.content)
+    }));
     const discoveredGeneratedArtifacts = artifacts.filter(
       (
         artifact
@@ -198,6 +221,7 @@ export class DeveloperLogsService {
         filePath: await this.writeEmptyExport({
           exportedAt,
           includeAgentSessions,
+          problemType,
           savePath: options.savePath,
           scope,
           windowStart
@@ -262,7 +286,10 @@ export class DeveloperLogsService {
     });
 
     zipFile.addBuffer(
-      Buffer.from(JSON.stringify(runtimeContext, null, 2), "utf8"),
+      Buffer.from(
+        JSON.stringify(redactDeveloperLogsSecrets(runtimeContext), null, 2),
+        "utf8"
+      ),
       "runtime-context.json"
     );
     zipFile.addBuffer(
@@ -273,6 +300,8 @@ export class DeveloperLogsService {
             desktopVersion: this.deps.desktopVersion,
             exportedAt: exportedAt.toISOString(),
             includeAgentSessions,
+            problemType,
+            redaction: developerLogsRedactionVersion,
             scope,
             windowStart: windowStart.toISOString(),
             logsDir: this.deps.defaults.state.logsDir,
@@ -314,6 +343,7 @@ export class DeveloperLogsService {
   private async writeEmptyExport(input: {
     exportedAt: Date;
     includeAgentSessions: boolean;
+    problemType: DesktopDeveloperLogsExportProblemType | null;
     savePath?: string;
     scope: DesktopDeveloperLogsExportScope;
     windowStart: Date | null;
@@ -349,7 +379,10 @@ export class DeveloperLogsService {
       transportSnapshot: this.deps.transportSnapshot ?? null
     });
     zipFile.addBuffer(
-      Buffer.from(JSON.stringify(runtimeContext, null, 2), "utf8"),
+      Buffer.from(
+        JSON.stringify(redactDeveloperLogsSecrets(runtimeContext), null, 2),
+        "utf8"
+      ),
       "runtime-context.json"
     );
     zipFile.addBuffer(
@@ -360,6 +393,8 @@ export class DeveloperLogsService {
             desktopVersion: this.deps.desktopVersion,
             exportedAt: input.exportedAt.toISOString(),
             includeAgentSessions: input.includeAgentSessions,
+            problemType: input.problemType,
+            redaction: developerLogsRedactionVersion,
             scope: input.scope,
             windowStart: input.windowStart?.toISOString() ?? null,
             logsDir: this.deps.defaults.state.logsDir,
@@ -392,7 +427,8 @@ interface DiscoveredLogFile extends ManagedLogFile {
 
 async function discoverDeveloperDiagnosticsArtifacts(
   deps: DeveloperLogsDependencies,
-  includeAgentSessions = true
+  includeAgentSessions = false,
+  agentSessionIds: readonly string[] = []
 ): Promise<DeveloperDiagnosticsArtifact[]> {
   const activeManagedLogPaths = new Set([
     deps.defaults.state.tuttidLogPath,
@@ -405,11 +441,13 @@ async function discoverDeveloperDiagnosticsArtifacts(
   const appFactoryLogFiles = await listAppFactoryLogFiles(
     deps.defaults.state.rootDir
   );
-  const agentSessions = includeAgentSessions
-    ? await deps.agentSessionsProvider?.().catch(() => [])
-    : [];
+  const agentSessions =
+    includeAgentSessions && agentSessionIds.length > 0
+      ? await deps.agentSessionsProvider?.(agentSessionIds).catch(() => [])
+      : [];
   const agentSessionFiles = buildProviderAgentSessionRecordFiles(
-    agentSessions ?? []
+    agentSessions ?? [],
+    { selectedAgentSessionIDs: agentSessionIds }
   );
   const agentSessionUpdatedAtByID = new Map(
     (agentSessions ?? []).map((session) => [
@@ -478,7 +516,7 @@ async function discoverDeveloperDiagnosticsArtifacts(
 
   if (appCenterSnapshot) {
     const content = Buffer.from(
-      JSON.stringify(appCenterSnapshot, null, 2),
+      JSON.stringify(redactDeveloperLogsSecrets(appCenterSnapshot), null, 2),
       "utf8"
     );
     artifacts.push({
