@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { homedir } from "node:os";
 
 export const developerLogsRedactionVersion = "secrets-v1";
 
@@ -20,7 +21,7 @@ const directSecretRules: ReadonlyArray<{ kind: string; pattern: RegExp }> = [
 
 const bearerPattern = /\bBearer\s+([A-Za-z0-9._~+/=-]{12,})/gi;
 const credentialAssignmentPattern =
-  /\b([A-Za-z_][A-Za-z0-9_]*)(\s*[:=]\s*)("([^"\n]{4,})"|'([^'\n]{4,})'|([^\s"',;]+))/g;
+  /\b([A-Za-z_][A-Za-z0-9_]*)(\s*[:=]\s*)("([^"\n]{1,})"|'([^'\n]{1,})'|([^\s"',;]+))/g;
 const urlQuerySecretPattern =
   /([?&](?:access_token|api_key|apikey|token|secret|password|signature|sig)=)([^&\s#]+)/gi;
 
@@ -52,8 +53,31 @@ function isSensitiveKey(key: string): boolean {
   );
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function redactDeveloperLogsHomeDirectory(text: string): string {
+  const home = homedir();
+  if (!home || home.length <= 1) {
+    return text;
+  }
+  let redacted = text.replace(
+    new RegExp(`${escapeRegExp(home)}(?=[\\\\/\\r\\n]|$)`, "g"),
+    "~"
+  );
+  const posixHome = home.replaceAll("\\", "/");
+  if (posixHome !== home) {
+    redacted = redacted.replace(
+      new RegExp(`${escapeRegExp(posixHome)}(?=[\\\\/\\r\\n]|$)`, "g"),
+      "~"
+    );
+  }
+  return redacted;
+}
+
 export function redactDeveloperLogsText(text: string): string {
-  let redacted = text;
+  let redacted = redactDeveloperLogsHomeDirectory(text);
   for (const rule of directSecretRules) {
     redacted = redacted.replace(rule.pattern, (match) =>
       redactSecretValue(rule.kind, match)

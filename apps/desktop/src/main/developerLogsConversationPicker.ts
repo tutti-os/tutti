@@ -177,6 +177,10 @@ export async function pickDeveloperLogsConversations(input: {
   });
   const selectionPromise = (async (): Promise<string[] | null> => {
     try {
+      pickerWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+      pickerWindow.webContents.on("will-navigate", (event) => {
+        event.preventDefault();
+      });
       const html = buildDeveloperLogsConversationPickerHtml({
         choices: input.choices,
         translator

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { homedir } from "node:os";
 import test from "node:test";
 import {
   developerLogsRedactionVersion,
+  redactDeveloperLogsHomeDirectory,
   redactDeveloperLogsSecrets,
   redactDeveloperLogsText
 } from "./developerLogsRedaction.ts";
@@ -38,6 +40,27 @@ test("developer logs redaction leaves non-secret log facts untouched", () => {
   const line =
     "time=2026-07-20T11:58:00.000Z level=error msg=recent tokens=42 apiVersion=v2";
   assert.equal(redactDeveloperLogsText(line), line);
+});
+
+test("developer logs redaction scrubs the home directory and short quoted secrets", () => {
+  const home = homedir();
+  assert.ok(home.length > 1);
+  const text = [
+    `${home}/Library/Logs/tutti/tuttid.log`,
+    `${home}`,
+    `OPENAI_API_KEY="abc"`,
+    "path=/opt/other/log.txt"
+  ].join("\n");
+
+  const redacted = redactDeveloperLogsHomeDirectory(text);
+  assert.equal(redacted.includes(home), false);
+  assert.match(redacted, /^~\/Library\/Logs\/tutti\/tuttid\.log$/m);
+  assert.match(redacted, /^~$/m);
+  assert.match(redacted, /path=\/opt\/other\/log\.txt/);
+
+  const withSecret = redactDeveloperLogsText('OPENAI_API_KEY="abc"');
+  assert.equal(withSecret.includes('"abc"'), false);
+  assert.match(withSecret, /OPENAI_API_KEY="\[REDACTED:secret:[0-9a-f]{8}\]"/);
 });
 
 test("developer logs redaction recursively redacts sensitive object keys", () => {

@@ -95,7 +95,8 @@ API keys and tokens (`sk-`/`sk-ant-`, GitHub, Slack, AWS, Google, JWT,
 secrets, and sensitive JSON keys are replaced with
 `[REDACTED:<kind>:<sha256-8>]` across logs, `runtime-context.json`,
 `app-center-snapshot.json`, and Agent Session `session.json` /
-`messages.jsonl` (including tool output).
+`messages.jsonl` (including tool output). Absolute paths under the local user
+home directory are rewritten to `~`.
 
 Runtime-context transport diagnostics are allowlisted. Exports may include the
 bound/requested address and listener/PID paths, but must never serialize the

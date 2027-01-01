@@ -297,7 +297,7 @@ export class DeveloperLogsService {
     zipFile.addBuffer(
       Buffer.from(
         JSON.stringify(
-          {
+          redactDeveloperLogsSecrets({
             schemaVersion: 1,
             desktopVersion: this.deps.desktopVersion,
             exportedAt: exportedAt.toISOString(),
@@ -323,7 +323,7 @@ export class DeveloperLogsService {
               (sum, artifact) => sum + artifact.sizeBytes,
               0
             )
-          },
+          }),
           null,
           2
         ),
@@ -390,7 +390,7 @@ export class DeveloperLogsService {
     zipFile.addBuffer(
       Buffer.from(
         JSON.stringify(
-          {
+          redactDeveloperLogsSecrets({
             schemaVersion: 1,
             desktopVersion: this.deps.desktopVersion,
             exportedAt: input.exportedAt.toISOString(),
@@ -403,7 +403,7 @@ export class DeveloperLogsService {
             agentSessionFileCount: 0,
             fileCount: 0,
             totalSizeBytes: 0
-          },
+          }),
           null,
           2
         ),

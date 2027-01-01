@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   buildDeveloperLogsConversationPickerHtml,
   escapeDeveloperLogsPickerHtml,
@@ -7,6 +10,14 @@ import {
   type DeveloperLogsConversationChoice
 } from "./developerLogsConversationPicker.ts";
 import { createTranslator } from "../shared/i18n/index.ts";
+
+const pickerSource = readFileSync(
+  resolve(
+    dirname(fileURLToPath(import.meta.url)),
+    "developerLogsConversationPicker.ts"
+  ),
+  "utf8"
+);
 
 const choices: DeveloperLogsConversationChoice[] = [
   {
@@ -72,4 +83,16 @@ test("conversation picker selection sanitizer keeps only known unique ids", () =
     sanitizeDeveloperLogsConversationSelection("session-1", choices),
     null
   );
+});
+
+test("conversation picker window denies navigation and popups", () => {
+  assert.match(
+    pickerSource,
+    /setWindowOpenHandler\(\(\) => \(\{ action: "deny" \}\)\)/
+  );
+  assert.match(pickerSource, /on\("will-navigate", \(event\) => \{/);
+  assert.match(pickerSource, /event\.preventDefault\(\)/);
+  assert.match(pickerSource, /contextIsolation: true/);
+  assert.match(pickerSource, /nodeIntegration: false/);
+  assert.match(pickerSource, /sandbox: true/);
 });
